@@ -130,6 +130,42 @@ def test_japanese_names_in_original_script():
     assert normalize_name("王芳").status == "ok" and normalize_name("王芳", "undetermined", "JP").status == "characters"
 
 
+def test_japanese_names_in_mixed_script():
+    from gender_predict.han import (UNKNOWN_FAMILY, japanese_family_reading, japanese_logodds, kana_to_latin,
+                                    mixed_japanese_name)
+    # a word in kana is romanised by the table, long vowels written once; the Latin words stay separate words
+    assert [kana_to_latin(w) for w in ("みき", "ゆうだい", "りょうこ", "しんいち", "いっせい", "みっちゃん", "ジウ", "ユーリ", "ファン")] == \
+        ["miki", "yudai", "ryoko", "shinichi", "issei", "mitchan", "jiu", "yuri", "fan"]
+    n = normalize_name("みき Kamada")
+    assert (n.first, n.rest, n.status, n.script, n.han) == ("miki", "kamada", "ok", "JA", "")
+    # a family name in kanji is read in Japanese when it is in the table; a single character only for Japan
+    assert japanese_family_reading("堀江") == "horie" and japanese_family_reading("佐々木") == "sasaki"
+    assert japanese_family_reading("林") is None and japanese_family_reading("林", "JP") == "hayashi"
+    n = normalize_name("Kumiko 堀江")
+    assert (n.first, n.rest, n.status, n.script) == ("kumiko", "horie", "ok", "JA")
+    assert normalize_name("Hanako 佐藤 (女優)").text == "hanako sato" and normalize_name("Yūdai 阿部").text == "yudai abe"
+    assert normalize_name("Kumiko 林", "undetermined", "JP").rest == "hayashi"
+    assert normalize_name("Wei 林").text == "wei lin" and normalize_name("Kumiko 堀江", "undetermined", "CN").script == "ZH"
+    # given name in kana and family name in kanji, in either order
+    assert normalize_name("みなみ 安田").text == normalize_name("安田 みなみ").text == "minami yasuda"
+    # written in kanji with a space: the word that is a known family name is the family name, in either order
+    for name in ("結愛 市川", "市川 結愛"):
+        n = normalize_name(name)
+        assert (n.text, n.status, n.script, n.han) == ("", "characters", "JA", "市川結愛")
+    assert normalize_name("花子 佐藤").han == normalize_name("佐藤 花子").han == normalize_name("佐藤花子").han == "佐藤花子"
+    assert normalize_name("王 小明").text == "xiaoming wang" and normalize_name("王芳").text == "fang wang"   # Chinese names as before
+    # given name in kanji before a family name in Latin letters: its characters decide
+    n = normalize_name("潤 Shikano")
+    assert (n.status, n.script, n.han) == ("characters", "JA", UNKNOWN_FAMILY + "潤")
+    assert japanese_logodds(UNKNOWN_FAMILY + "志保") > 1 and japanese_logodds(UNKNOWN_FAMILY + "健") < -1
+    n = normalize_name("伟 Wang")   # one vowel group in the family name: Chinese reading, with the evidence of the character
+    assert (n.first, n.rest, n.status, n.script, n.han) == ("wei", "wang", "ok", "ZH", "伟")
+    assert normalize_name("健 Tanaka", "undetermined", "CN").script == "ZH"
+    # names that are not of this kind are left to the other rules
+    for name in ("Maria Rossi", "José Müller", "佐藤花子", "あきら たなか", "김민석", "Min-seok 김", "Γιώργος Παπαδόπουλος"):
+        assert mixed_japanese_name(name) is None
+
+
 def test_korean_names_in_hangul():
     from gender_predict.han import korean_logodds
 

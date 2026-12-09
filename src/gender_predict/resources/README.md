@@ -36,3 +36,12 @@ syllable of the given name.
 - Source: Korean labels of 18,233 Wikidata persons (CC0), harvested on 18 November 2026, none of them in the project's
   evaluation sets.
 - Built with `scripts/build_hangul_table.py` of the project's laboratory.
+
+## ja_family.json.gz
+Table of Japanese family names written in kanji with their reading in Latin letters, lower case and without diacritics
+(see `mixed_japanese_name` in `gender_predict/han.py`): 2,410 family names. It holds no information on gender.
+
+- Source: Japanese and English labels of 21,298 Wikidata persons (CC0), harvested in November 2026, none of them in the
+  project's evaluation sets. A family name enters the table when at least two persons bear it and at least 60% of them
+  have the same reading.
+- Built with `scripts/build_ja_family_table.py` of the project's laboratory.

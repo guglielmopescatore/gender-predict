@@ -132,10 +132,22 @@ def normalize_name(name, initials: str = "undetermined", country: str = "") -> N
         return NormalizedName("", "", "", "empty", "LAT")
     script, han = "LAT", ""
     if not text.isascii():
-        from .han import hangul_name, is_japanese, native_name, romanise_korean, split_han_name, split_korean_name
+        from .han import (hangul_name, is_japanese, mixed_japanese_name, native_name, romanise_korean, split_han_name,
+                          split_korean_name)
         korean = hangul_name(text)
         if korean:   # hangul: romanised by the table ("given family"); the given name is kept for its syllables
             text, han, script = romanise_korean(korean), split_korean_name(korean)[1], "KO"
+        mixed = mixed_japanese_name(text, country)
+        if mixed is not None:   # Japanese name with mixed scripts, or in kanji with the given name first (see gender_predict.han)
+            kind, value, rest = mixed
+            if kind == "characters":
+                return NormalizedName("", "", "", CHARACTERS, "JA", value)
+            if kind == "text":
+                text, script = value, "JA"
+            else:   # "chinese": given name in Han characters before a family name in Latin letters
+                pinyin = _romanise(value, "ZH")
+                if pinyin is not None:
+                    text, han, script = pinyin + " " + rest, value, "ZH"
         native = native_name(text)
         if native and is_japanese(native, country):   # Japanese: no text for the network, the characters decide
             return NormalizedName("", "", "", CHARACTERS, "JA", native)
