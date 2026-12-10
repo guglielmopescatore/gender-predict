@@ -2,7 +2,7 @@
 Gender Prediction Package
 """
 
-__version__ = "4.0.1"
+__version__ = "4.1.0.dev0"
 
 # Import solo i moduli base che funzionano
 from .models import create_model, MODEL_REGISTRY

@@ -85,6 +85,9 @@ Japanese, together with the model for Chinese). Error on Wikidata persons, name 
 same persons' romanised name: Japan 5.3% (8.4%), Korea 10.8% (11.9%), China 18.9% (22.7%), Taiwan 13.8% (18.4%);
 Hong Kong 16.1% (10.3%: there the romanised name often holds an English given name). Hebrew, Arabic and the other
 scripts are returned as undetermined: a letter-by-letter table gives forms the model has never seen.
+From 4.1 (development) a Japanese name with one part in Latin letters and the other in kana or kanji ("みき Kamada",
+"Haruka 田中"), or written in Japanese script with the given name first, is read part by part: kana are romanised, a
+family name in kanji is read with a table of family names, and the characters of the given name decide where they can.
 
 **Undetermined.** No answer is given when there is nothing to read: an empty string, a given name reduced to an
 initial ("J. Smith"), a given name in a script that is not handled. On the gold standard this is 0.4% of the names.
@@ -242,6 +245,13 @@ GNU General Public License v3.0 — see the LICENSE file.
 
 ## Changelog
 
+- **4.1.0 (in development, branch `feature/v4.1`; not released)** — Japanese names with mixed scripts or with the
+  given name first are read part by part instead of as one word or as Chinese names (new table of Japanese family
+  names, `resources/ja_family.json.gz`). The production model and its weights are unchanged, and so is every
+  prediction for names without kana or Han characters. On the persons of the gold standard used for development
+  (87,273, outside the 10,000-person comparison sample) the error goes from 2.84% to 2.70%, and from 8.9% to 3.5%
+  for Japan; most of these forms come from the way the gold standard builds names from Wikidata labels and are less
+  frequent in other data.
 - **4.0.1** — Training option `--order_swap_prob` (names shown family name first during training, for models that
   must accept both orders) and documentation of the order of the name. The production model and all predictions
   are unchanged.
