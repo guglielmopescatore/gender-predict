@@ -127,3 +127,33 @@ def test_declared_country():
     many = p.predict_many(["Andrea Rossi", "Simone Martin", "Zzzqqq Rossi"], country=["it", "FR", "IT"])
     assert [r["source"] for r in many] == ["country_table", "country_table", "model"] and many[1]["predicted_gender"] == "W"
     assert p.predict_many(["Andrea Rossi"], country=[None])[0]["probability_female"] == plain["probability_female"]
+
+
+ITALIAN = ["Andrea", "Giuseppe", "Maria", "Giovanni", "Francesca", "Luca", "Simone", "Chiara", "Marco", "Paola",
+           "Nicola", "Alessandra", "Michele", "Giulia", "Stefano", "Federica", "Daniele", "Roberta", "Gabriele", "Silvia"]
+MIXED = ["Jan", "Sophie", "Pierre", "Emma", "Hans", "Ingrid", "Pedro", "Lucia", "John", "Mary", "Hiroshi", "Yuki",
+         "Olga", "Ivan", "Ahmed", "Fatima", "Kofi", "Ama", "Raj", "Priya", "Bjorn", "Sigrid", "Tomasz", "Agnieszka", "Mehmet"]
+
+
+def test_collection_country():
+    """country="auto": a collection of Italian names is read as Italian (Andrea a man); a mixed one is left alone."""
+    p = _predictor()
+    names = [f"{g} {f}" for f in ("Rossi", "Bianchi", "Esposito", "Colombo") for g in ITALIAN]
+    est = p.collection_country(names)
+    assert est.country == "IT" and est.share >= 0.6 and est.names_used == len(names)
+    out = p.predict_many(names, country="auto")
+    assert out[0]["collection_country"] == "IT" and out[0]["source"] == "country_table" and out[0]["predicted_gender"] == "M"
+    assert [r["predicted_gender"] for r in out] == [r["predicted_gender"] for r in p.predict_many(names, country="IT")]
+    mixed = [f"{g} Smith" for g in MIXED] * 3
+    m = p.predict_many(mixed, country="auto")
+    assert m[0]["collection_country"] == "" and "source" not in m[0]
+    assert [r["probability_female"] for r in m] == [r["probability_female"] for r in p.predict_many(mixed)]
+    assert p.collection_country(names[:10]).country == ""          # too few names: no country
+    import pandas as pd
+    df = p.predict_dataframe(pd.DataFrame({"name": names}), name_column="name", country="auto")
+    assert (df["collection_country"] == "IT").all() and df["predicted_gender"].tolist() == [r["predicted_gender"] for r in out]
+    try:
+        p.predict("Andrea Rossi", country="auto")
+        raise AssertionError("predict with country='auto' should fail")
+    except ValueError:
+        pass

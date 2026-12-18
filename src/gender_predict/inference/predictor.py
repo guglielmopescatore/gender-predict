@@ -35,7 +35,7 @@ import torch
 from .config import InferenceConfig
 from .robust_preprocessing import ProductionRobustPreprocessor
 from .transliteration import transliterate_name
-from ..country import country_decision, normalize_country
+from ..country import CollectionCountry, collection_country, country_decision, normalize_country
 from ..han import HAN_WEIGHT, han_logodds, japanese_logodds, korean_logodds
 from ..normalization import CHARACTERS, PREDICTABLE, normalize_name
 from ..reliability import load_name_table, reliability_level
@@ -43,6 +43,10 @@ from ..reliability import load_name_table, reliability_level
 logger = logging.getLogger(__name__)
 
 _SUFFIX_LEN = 3
+
+
+def _is_auto(country) -> bool:
+    return isinstance(country, str) and country.strip().lower() == "auto"
 
 
 class GenderPredictor:
@@ -168,7 +172,20 @@ class GenderPredictor:
         ``detected_script`` and ``was_transliterated``.
         """
         self._ensure_loaded()
+        if _is_auto(country):
+            raise ValueError('country="auto" needs a collection of names: use predict_many')
         return self._predict_batch([name], [country])[0]
+
+    def collection_country(self, names: Iterable[str]) -> CollectionCountry:
+        """Estimate the dominant country of a collection of names from its first names (no label is used); see
+        :func:`gender_predict.country.collection_country`. ``country`` is "" when no country dominates."""
+        self._ensure_loaded()
+        firsts = []
+        for original in names:
+            original = original if isinstance(original, str) else ("" if original is None else str(original))
+            text, _, status, _ = self._prepare(original, "")
+            firsts.append(text.split(" ", 1)[0] if status in PREDICTABLE and text else "")
+        return collection_country(firsts)
 
     def predict_many(self, names: Iterable[str], on_error: str = "unknown", batch_size: int = 1024,
                      country: Union[str, Iterable[Optional[str]], None] = None) -> List[Dict[str, Any]]:
@@ -182,9 +199,20 @@ class GenderPredictor:
         (None or "" where unknown). A first name that is clear-cut in that country is decided by the table of
         first names by country instead of the model (see :mod:`gender_predict.country`); the result then has
         ``source`` "country_table" and keeps the model's answer in ``model_probability_female``.
+
+        ``country="auto"``: the dominant country of the collection is estimated from its first names
+        (:meth:`collection_country`) and used for every name when its estimated share is at least 0.6; otherwise no
+        country is used. Each result then has ``collection_country`` (the country used, or "") and
+        ``collection_country_share``. Use it for a whole collection at once, not batch by batch.
         """
         self._ensure_loaded()
         names = list(names)
+        auto = None
+        if _is_auto(country):
+            auto = self.collection_country(names); auto_share = round(auto.share, 4)
+            logger.info("Country of the collection: %s", f"{auto.country} (share {auto_share:.2f}, {auto.names_used} names)"
+                        if auto.country else f"none (largest share {auto.dominant or '-'} {auto_share:.2f}, {auto.names_used} names)")
+            country = auto.country or None
         if country is None or isinstance(country, str):
             countries = [country] * len(names)
         else:
@@ -215,6 +243,10 @@ class GenderPredictor:
                                 "error": str(exc),
                             }
                         )
+        if auto is not None:
+            for r in results:
+                r["collection_country"] = auto.country
+                r["collection_country_share"] = auto_share
         return results
 
     def _prepare(self, original: str, country: str = ""):
@@ -288,8 +320,9 @@ class GenderPredictor:
                           country_column: Optional[str] = None, country: Optional[str] = None):
         """Return a copy of ``df`` with prediction columns appended.
 
-        Added columns: ``predicted_gender``, ``probability_female``,
-        ``confidence`` (optionally prefixed).
+        Added columns: ``predicted_gender``, ``probability_female``, ``confidence``, ``status``, ``reliability``;
+        ``source`` when a country is given; ``collection_country`` and ``collection_country_share`` with
+        ``country="auto"`` (optionally prefixed).
         """
         import pandas as pd
 
@@ -302,7 +335,8 @@ class GenderPredictor:
             country = df[country_column].where(df[country_column].notna(), "").astype(str).tolist()
         results = pd.DataFrame(self.predict_many(names, country=country), index=df.index)
         out = df.copy()
-        for col in ("predicted_gender", "probability_female", "confidence", "status", "source", "reliability"):
+        for col in ("predicted_gender", "probability_female", "confidence", "status", "source", "reliability",
+                    "collection_country", "collection_country_share"):
             if col in results.columns:
                 out[prefix + col] = results[col]
         return out

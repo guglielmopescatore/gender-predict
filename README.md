@@ -36,6 +36,9 @@ gender-predict --input names.csv --output results.csv --name-column name
 # with the country of the persons (one for all, or a column with one code per row)
 gender-predict --country IT "Andrea Rossi"
 gender-predict --input names.csv --output results.csv --name-column name --country-column country
+
+# the country estimated from the collection itself (from version 4.1, in development)
+gender-predict --input names.csv --output results.csv --name-column name --country auto
 ```
 
 Other options: `--threshold`, `--model-dir`, `--device`, `-q`. `python scripts/final_predictor.py ...` works the same
@@ -54,6 +57,8 @@ predictor.predict("Maria Rossi")
 
 predictor.predict("Andrea Rossi", country="IT")    # decided by the table of Italian first names
 predictor.predict_many(names, country=countries)   # one country for all names, or one per name (None where unknown)
+predictor.predict_many(names, country="auto")      # the dominant country of the collection, if there is one (4.1)
+predictor.collection_country(names)                # only the estimate: country used, dominant country, its share
 df = predictor.predict_dataframe(df, name_column="name", country_column="country")
 ```
 
@@ -64,6 +69,7 @@ df = predictor.predict_dataframe(df, name_column="name", country_column="country
 | `status` | `ok`; `partial` (part of the name was in a script that is not handled, the given name was readable); `characters` (Japanese name, decided from its characters); or the reason why the name is undetermined: `empty`, `initial_only`, `unsupported_script` |
 | `reliability` | `high`, `medium` or `low` (see below) |
 | `source` | only when a country is given: `country_table` or `model`; with `country_table` the model's own answer is in `model_probability_female` |
+| `collection_country`, `collection_country_share` | only with `country="auto"`: the country used for the whole collection ("" if none) and the estimated share of the dominant country |
 | `confidence` | probability of the predicted class |
 
 The name is expected as "given name, then family name". "Family name, Given name" with a comma is reordered; titles
@@ -75,9 +81,25 @@ training).
 
 **Country (optional).** The same first name can belong to different genders in different countries (Andrea, Simone,
 Nicola, Jan, Kim). When the country is declared and the first name is clear-cut there (at least 5 persons, at least
-95% of one gender in a table of first names by country built from open sources), the table decides. This never did
-worse than the model alone on any evaluation set; where local name lists are good the gain is large (Italian
-administrators: from 0.60% to 0.22% of errors).
+95% of one gender in a table of first names by country built from open sources), the table decides. Where local name
+lists are good the gain is large (Italian administrators: from 0.60% to 0.22% of errors). It can also do worse than the
+model alone: on Indian election candidates the error goes from 5.92% to 6.01%, because compound names (Laxmi Narayan)
+and names written family name first are decided by their first word.
+
+**Country of the collection (from version 4.1, in development).** Most collections of names come from one country.
+With `country="auto"` the mix of countries of the whole collection is estimated from its first names, without any
+label, and the dominant country is used for every name when its estimated share is at least 60% (and at least 50
+first names are found in the table); otherwise no country is used and the results are those of the model alone. The
+estimate is returned with the results, so the user can see whether a country was applied. On data not used to build
+the model: Italian administrators 0.60% → 0.22% of errors and Dutch election candidates 3.50% → 3.21%, the same as
+with the declared country; the gold-standard persons taken one country at a time 2.70% → 2.52% (declared country
+2.51%); a collection of 40 countries in equal parts, or one mixing two or more national registers in comparable parts,
+is left as it is. From about 100 names the country, when applied, was the right one in 99–100% of the trials. The
+risk is the same as with the declared country: the persons of a national collection who come from elsewhere are read
+with the usage of that country (an Italian Andrea in a French collection becomes a woman), and countries where the
+declared country does worse (India) do worse also here. The rule estimates one country for the collection, not one for
+each person: a country estimated from each name separately did worse in national collections (the network already
+uses the family name as a clue to origin), and the gain of the collection comes from the other names.
 
 **Names in their own script.** Greek, Cyrillic and Korean names are romanised with tables; for Chinese and Japanese
 names the gender is in the characters, which romanisation would lose, so the characters are used directly (alone for
@@ -251,7 +273,10 @@ GNU General Public License v3.0 — see the LICENSE file.
   prediction for names without kana or Han characters. On the persons of the gold standard used for development
   (87,273, outside the 10,000-person comparison sample) the error goes from 2.84% to 2.70%, and from 8.9% to 3.5%
   for Japan; most of these forms come from the way the gold standard builds names from Wikidata labels and are less
-  frequent in other data.
+  frequent in other data. Option `country="auto"`: the country of the collection is estimated from its first names
+  and used when it makes up at least 60% of the collection (`collection_country`, also `--country auto` on the
+  command line); the README of version 4.0 said the declared country was never worse than the model alone, which is
+  not true for Indian names.
 - **4.0.1** — Training option `--order_swap_prob` (names shown family name first during training, for models that
   must accept both orders) and documentation of the order of the name. The production model and all predictions
   are unchanged.

@@ -5,6 +5,7 @@ Command-line interface: ``gender-predict`` (or ``python scripts/final_predictor.
     gender-predict --input names.csv --output results.csv --name-column primaryName
     gender-predict --country IT "Andrea Rossi"
     gender-predict --input names.csv --output results.csv --country-column country
+    gender-predict --input names.csv --output results.csv --country auto
 """
 
 import argparse
@@ -26,7 +27,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name-column", "--name_column", dest="name_column", default="primaryName",
                    help="column holding the full name (default: primaryName)")
     p.add_argument("--country", help="ISO 3166-1 alpha-2 country of all the persons (e.g. IT): first names that are "
-                                     "clear-cut in that country are decided by the table of names by country")
+                                     "clear-cut in that country are decided by the table of names by country; "
+                                     "'auto': the dominant country of the collection is estimated from its first names "
+                                     "and used only if it makes up at least 60%% of it")
     p.add_argument("--country-column", "--country_column", dest="country_column",
                    help="column of the input CSV with the country of each person (two-letter code; may be empty)")
     p.add_argument("--model-dir", help="folder with config.json and weights (default: models/production)")
@@ -72,6 +75,10 @@ def main(argv=None) -> int:
             counts = out["predicted_gender"].value_counts()
             summary = ", ".join(f"{g}: {n:,} ({n / len(out) * 100:.1f}%)" for g, n in counts.items())
             print(f"{len(out):,} names -> {args.output}  [{summary}; mean confidence {out['confidence'].mean():.3f}]")
+            if "collection_country" in out.columns:
+                cc, share = out["collection_country"].iloc[0], out["collection_country_share"].iloc[0]
+                print(f"country of the collection: {cc} (estimated share {share:.2f})" if cc else
+                      f"country of the collection: none applied (largest estimated share {share:.2f})")
             st = predictor.transliteration_stats()
             if st["transliterated_count"]:
                 print(f"transliterated {st['transliterated_count']} names: { {k: v for k, v in st['by_script'].items() if k != 'LAT'} }")

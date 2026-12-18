@@ -103,6 +103,17 @@ def test_country_table():
     assert country_lookup("maria", "it")[0] > 100
 
 
+def test_collection_country_estimate():
+    from gender_predict.country import AUTO_MIN_NAMES, collection_country
+
+    it = collection_country(["giuseppe", "maria", "giovanni", "francesca", "luca", "andrea"] * 20)
+    assert it.country == "IT" and it.dominant == "IT" and it.share > 0.9 and it.names_used == 120
+    assert collection_country(["giuseppe"] * (AUTO_MIN_NAMES - 1)).country == ""
+    assert collection_country(["zzzqqq"] * 200).names_used == 0                     # unknown names carry no information
+    mixed = collection_country(["jan", "sophie", "pierre", "hans", "pedro", "john", "hiroshi", "olga", "ahmed", "kofi", "raj", "bjorn", "tomasz", "mehmet"] * 10)
+    assert mixed.country == "" and mixed.share < 0.6 and mixed.dominant != ""
+
+
 def test_reliability_levels():
     from gender_predict.reliability import margin, reliability_level
 
